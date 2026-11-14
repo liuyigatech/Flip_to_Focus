@@ -1,0 +1,208 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Flip-to-Focus Sensor Test</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #111827;
+            color: white;
+            text-align: center;
+            padding: 30px 15px;
+        }
+
+        h1 {
+            color: #6ee7b7;
+        }
+
+        button {
+            background: #10b981;
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 10px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        .card {
+            background: #1f2937;
+            padding: 20px;
+            margin: 20px auto;
+            border-radius: 12px;
+            max-width: 350px;
+        }
+
+        #orientation {
+            font-size: 32px;
+            font-weight: bold;
+            color: #6ee7b7;
+        }
+
+        .value {
+            font-size: 20px;
+            margin: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>Flip-to-Focus</h1>
+<p>Smartphone Orientation Detection Test</p>
+
+<button id="startButton">
+    Enable Motion Sensors
+</button>
+
+<div class="card">
+    <h2>Phone Orientation</h2>
+    <div id="orientation">Unknown</div>
+</div>
+
+<div class="card">
+    <h2>Accelerometer Data</h2>
+    <div class="value">X: <span id="x">--</span></div>
+    <div class="value">Y: <span id="y">--</span></div>
+    <div class="value">Z: <span id="z">--</span></div>
+    <p>Units: m/s²</p>
+</div>
+
+<p id="status">Waiting for sensor permission...</p>
+
+<script>
+    const orientationDisplay =
+        document.getElementById("orientation");
+
+    const statusDisplay =
+        document.getElementById("status");
+
+    let currentState = "Unknown";
+    let candidateState = "Unknown";
+    let candidateStart = 0;
+
+    const THRESHOLD = 7;
+    const STABILITY_DELAY = 500;
+
+    // Read accelerometer data
+    function handleMotion(event) {
+        const acceleration =
+            event.accelerationIncludingGravity;
+
+        if (!acceleration) {
+            statusDisplay.textContent =
+                "Acceleration data unavailable.";
+            return;
+        }
+
+        const x = acceleration.x;
+        const y = acceleration.y;
+        const z = acceleration.z;
+
+        if (x == null || y == null || z == null) {
+            statusDisplay.textContent =
+                "Waiting for valid sensor readings...";
+            return;
+        }
+
+        document.getElementById("x").textContent =
+            x.toFixed(2);
+
+        document.getElementById("y").textContent =
+            y.toFixed(2);
+
+        document.getElementById("z").textContent =
+            z.toFixed(2);
+
+        // Preliminary orientation detection
+        // Signs must be verified on the actual iPhone.
+        let detectedState = "Unknown";
+
+        if (z > THRESHOLD) {
+            detectedState = "Face-up";
+        } else if (z < -THRESHOLD) {
+            detectedState = "Face-down";
+        }
+
+        // Stability check to reduce false triggers
+        const now = performance.now();
+
+        if (detectedState !== candidateState) {
+            candidateState = detectedState;
+            candidateStart = now;
+        }
+
+        if (
+            detectedState !== "Unknown" &&
+            detectedState !== currentState &&
+            now - candidateStart >= STABILITY_DELAY
+        ) {
+            currentState = detectedState;
+            orientationDisplay.textContent = currentState;
+        }
+
+        statusDisplay.textContent =
+            "Receiving sensor data...";
+    }
+
+    // Request iOS Safari motion permission
+    async function enableSensors() {
+        try {
+            if (!window.isSecureContext) {
+                statusDisplay.textContent =
+                    "HTTPS is required.";
+                return;
+            }
+
+            if (!("DeviceMotionEvent" in window)) {
+                statusDisplay.textContent =
+                    "DeviceMotion API is not supported.";
+                return;
+            }
+
+            if (
+                typeof DeviceMotionEvent.requestPermission
+                === "function"
+            ) {
+                const permission =
+                    await DeviceMotionEvent.requestPermission();
+
+                if (permission !== "granted") {
+                    statusDisplay.textContent =
+                        "Sensor permission denied.";
+                    return;
+                }
+            }
+
+            window.addEventListener(
+                "devicemotion",
+                handleMotion
+            );
+
+            statusDisplay.textContent =
+                "Sensor enabled. Waiting for data...";
+
+            document.getElementById(
+                "startButton"
+            ).disabled = true;
+
+        } catch (error) {
+            statusDisplay.textContent =
+                "Error: " + error.message;
+        }
+    }
+
+    document.getElementById(
+        "startButton"
+    ).addEventListener("click", enableSensors);
+
+</script>
+
+</body>
+</html>
