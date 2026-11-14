@@ -3,9 +3,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Flip-to-Focus Sensor Test</title>
 
     <style>
@@ -43,6 +41,43 @@
             font-size: 32px;
             font-weight: bold;
             color: #6ee7b7;
+            transition: color 0.2s ease;
+        }
+
+        #orientation[data-state="Face-down"] {
+            color: #6ee7b7;
+        }
+
+        #orientation[data-state="Face-up"] {
+            color: #93c5fd;
+        }
+
+        #orientation[data-state="Other"] {
+            color: #fbbf24;
+        }
+
+        #orientation[data-state="Unknown"] {
+            color: #9ca3af;
+        }
+
+        .hint {
+            color: #9ca3af;
+            font-size: 13px;
+        }
+
+        .state-key {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .state-key span {
+            background: #374151;
+            padding: 7px 10px;
+            border-radius: 20px;
+            font-size: 12px;
         }
 
         .value {
@@ -63,18 +98,43 @@
 
 <div class="card">
     <h2>Phone Orientation</h2>
-    <div id="orientation">Unknown</div>
+
+    <div id="orientation" data-state="Unknown">
+        Unknown
+    </div>
+
+    <p class="hint">
+        Orientation is confirmed after 300 ms of stability
+    </p>
+
+    <div class="state-key">
+        <span>Face-up</span>
+        <span>Face-down</span>
+        <span>Other / Tilted</span>
+    </div>
 </div>
 
 <div class="card">
     <h2>Accelerometer Data</h2>
-    <div class="value">X: <span id="x">--</span></div>
-    <div class="value">Y: <span id="y">--</span></div>
-    <div class="value">Z: <span id="z">--</span></div>
+
+    <div class="value">
+        X: <span id="x">--</span>
+    </div>
+
+    <div class="value">
+        Y: <span id="y">--</span>
+    </div>
+
+    <div class="value">
+        Z: <span id="z">--</span>
+    </div>
+
     <p>Units: m/s²</p>
 </div>
 
-<p id="status">Waiting for sensor permission...</p>
+<p id="status">
+    Waiting for sensor permission...
+</p>
 
 <script>
     const orientationDisplay =
@@ -88,7 +148,7 @@
     let candidateStart = 0;
 
     const THRESHOLD = 7;
-    const STABILITY_DELAY = 500;
+    const STABILITY_DELAY = 300;
 
     // Read accelerometer data
     function handleMotion(event) {
@@ -105,7 +165,7 @@
         const y = acceleration.y;
         const z = acceleration.z;
 
-        if (x == null || y == null || z == null) {
+        if (![x, y, z].every(Number.isFinite)) {
             statusDisplay.textContent =
                 "Waiting for valid sensor readings...";
             return;
@@ -120,13 +180,15 @@
         document.getElementById("z").textContent =
             z.toFixed(2);
 
-        // Preliminary orientation detection
-        // Signs must be verified on the actual iPhone.
-        let detectedState = "Unknown";
+        // Orientation detection based on iPhone readings
+        // Face-up: Z approximately -9.7
+        // Face-down: Z approximately +9.8
 
-        if (z > THRESHOLD) {
+        let detectedState = "Other";
+
+        if (z < -THRESHOLD) {
             detectedState = "Face-up";
-        } else if (z < -THRESHOLD) {
+        } else if (z > THRESHOLD) {
             detectedState = "Face-down";
         }
 
@@ -139,12 +201,16 @@
         }
 
         if (
-            detectedState !== "Unknown" &&
             detectedState !== currentState &&
             now - candidateStart >= STABILITY_DELAY
         ) {
             currentState = detectedState;
-            orientationDisplay.textContent = currentState;
+
+            orientationDisplay.textContent =
+                currentState;
+
+            orientationDisplay.dataset.state =
+                currentState;
         }
 
         statusDisplay.textContent =
