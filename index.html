@@ -29,6 +29,11 @@
             cursor: pointer;
         }
 
+        button:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
         .card {
             background: #1f2937;
             padding: 20px;
@@ -107,6 +112,10 @@
         Orientation is confirmed after 300 ms of stability
     </p>
 
+    <p class="hint">
+        A confirmation sound plays when face-down is detected
+    </p>
+
     <div class="state-key">
         <span>Face-up</span>
         <span>Face-down</span>
@@ -137,6 +146,7 @@
 </p>
 
 <script>
+
     const orientationDisplay =
         document.getElementById("orientation");
 
@@ -150,8 +160,95 @@
     const THRESHOLD = 7;
     const STABILITY_DELAY = 300;
 
-    // Read accelerometer data
+
+    // ==========================================
+    // Audio Feedback
+    // ==========================================
+
+    let audioContext = null;
+
+    function initializeAudio() {
+        const AudioContextClass =
+            window.AudioContext ||
+            window.webkitAudioContext;
+
+        if (!AudioContextClass) {
+            return Promise.resolve();
+        }
+
+        if (!audioContext) {
+            audioContext = new AudioContextClass();
+        }
+
+        return audioContext.resume();
+    }
+
+
+    // Play a short confirmation sound
+
+    function playConfirmationSound() {
+
+        if (
+            !audioContext ||
+            audioContext.state !== "running"
+        ) {
+            return;
+        }
+
+        const oscillator =
+            audioContext.createOscillator();
+
+        const gain =
+            audioContext.createGain();
+
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+
+        const now = audioContext.currentTime;
+
+        // Soft sine wave sound
+        oscillator.type = "sine";
+
+        // Two ascending tones
+        oscillator.frequency.setValueAtTime(
+            880, now
+        );
+
+        oscillator.frequency.setValueAtTime(
+            1320, now + 0.12
+        );
+
+        // Smooth volume envelope
+        gain.gain.setValueAtTime(
+            0, now
+        );
+
+        gain.gain.linearRampToValueAtTime(
+            0.2, now + 0.02
+        );
+
+        gain.gain.exponentialRampToValueAtTime(
+            0.001, now + 0.3
+        );
+
+        // Play for 300 milliseconds
+        oscillator.start(now);
+        oscillator.stop(now + 0.3);
+
+        // Clean up audio nodes
+        oscillator.onended = function () {
+            oscillator.disconnect();
+            gain.disconnect();
+        };
+    }
+
+
+    // ==========================================
+    // Accelerometer and Orientation Detection
+    // ==========================================
+
     function handleMotion(event) {
+
         const acceleration =
             event.accelerationIncludingGravity;
 
@@ -180,6 +277,7 @@
         document.getElementById("z").textContent =
             z.toFixed(2);
 
+
         // Orientation detection based on iPhone readings
         // Face-up: Z approximately -9.7
         // Face-down: Z approximately +9.8
@@ -192,7 +290,11 @@
             detectedState = "Face-down";
         }
 
-        // Stability check to reduce false triggers
+
+        // ==========================================
+        // Stability Check
+        // ==========================================
+
         const now = performance.now();
 
         if (detectedState !== candidateState) {
@@ -204,6 +306,7 @@
             detectedState !== currentState &&
             now - candidateStart >= STABILITY_DELAY
         ) {
+
             currentState = detectedState;
 
             orientationDisplay.textContent =
@@ -211,15 +314,29 @@
 
             orientationDisplay.dataset.state =
                 currentState;
+
+
+            // Play confirmation sound only when
+            // entering the confirmed face-down state
+
+            if (currentState === "Face-down") {
+                playConfirmationSound();
+            }
         }
 
         statusDisplay.textContent =
             "Receiving sensor data...";
     }
 
-    // Request iOS Safari motion permission
+
+    // ==========================================
+    // Request Motion Sensor Permission
+    // ==========================================
+
     async function enableSensors() {
+
         try {
+
             if (!window.isSecureContext) {
                 statusDisplay.textContent =
                     "HTTPS is required.";
@@ -232,10 +349,25 @@
                 return;
             }
 
+
+            // Initialize audio during user interaction.
+            // Do not await before requesting motion permission.
+
+            initializeAudio().catch(function (error) {
+                console.warn(
+                    "Audio initialization failed:",
+                    error
+                );
+            });
+
+
+            // Request iOS Safari motion permission
+
             if (
                 typeof DeviceMotionEvent.requestPermission
                 === "function"
             ) {
+
                 const permission =
                     await DeviceMotionEvent.requestPermission();
 
@@ -245,6 +377,9 @@
                     return;
                 }
             }
+
+
+            // Start receiving accelerometer data
 
             window.addEventListener(
                 "devicemotion",
@@ -259,10 +394,12 @@
             ).disabled = true;
 
         } catch (error) {
+
             statusDisplay.textContent =
                 "Error: " + error.message;
         }
     }
+
 
     document.getElementById(
         "startButton"
